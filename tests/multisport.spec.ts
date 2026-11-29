@@ -47,6 +47,13 @@ const fixtures = [
       region: '北京市',
     },
   },
+  {
+    ...base,
+    run_id: 4,
+    name: 'Excluded strength',
+    type: 'Strength',
+    summary_polyline: null,
+  },
 ] as Activity[];
 
 test('missing GPS never borrows another activity route and unknown locations stay unknown', () => {
@@ -54,11 +61,11 @@ test('missing GPS never borrows another activity route and unknown locations sta
   expect(locationSummary(fixtures)).toEqual({
     countries: 2,
     regions: 2,
-    unknown: 1,
+    unknown: 2,
   });
 });
 
-test('sports filter, location counts and cycling units are distinct', async ({
+test('only requested sports are visible and cycling units remain distinct', async ({
   page,
 }) => {
   await page.route('**/activities-*.json', (route) =>
@@ -73,9 +80,14 @@ test('sports filter, location counts and cycling units are distinct', async ({
   await expect(page.getByRole('region', { name: 'Footprint map' })).toHaveCount(
     0
   );
-  await expect(page.getByLabel('Activity locations')).toHaveText(
-    '2 countries · 2 regions'
+  await expect(page.getByLabel('Activity locations')).toHaveCount(0);
+  await expect(page.getByText('Latest Activity', { exact: true })).toHaveCount(
+    0
   );
+  await expect(filter.locator('option[value="Strength"]')).toHaveCount(0);
+  await expect(
+    page.getByText('Excluded strength', { exact: true })
+  ).toHaveCount(0);
   await filter.selectOption('Ride');
   const log = page.getByRole('region', { name: 'Activity Log' });
   await expect(log.getByText('Fixture ride', { exact: true })).toBeVisible();
@@ -89,4 +101,27 @@ test('sports filter, location counts and cycling units are distinct', async ({
   await expect(
     log.getByText('Treadmill activity without GPS', { exact: true })
   ).toBeVisible();
+});
+
+test('Tracks preserves separate activities on the same route without multipliers', async ({
+  page,
+}) => {
+  const ride = fixtures[1];
+  await page.route('**/activities-*.json', (route) =>
+    route.fulfill({
+      json: [
+        ride,
+        {
+          ...ride,
+          run_id: 5,
+          name: 'Second ride',
+          start_date_local: '2026-01-02 08:00:00',
+        },
+      ],
+    })
+  );
+  await page.goto('/running_page/');
+  await page.getByRole('button', { name: 'Tracks', exact: true }).click();
+  await expect(page.locator('button.track-thumb')).toHaveCount(2);
+  await expect(page.getByText(/^×\d+$/)).toHaveCount(0);
 });

@@ -44,7 +44,9 @@ def range_hiding(
 
 
 def start_end_hiding(polyline: List[Tuple[float]], distance: int) -> List[Tuple[float]]:
-    start_index, end_index = 0, len(polyline) - 1
+    if distance <= 0:
+        return polyline
+    start_index, end_index = len(polyline), -1
 
     starting_distance = 0
     for i in range(1, len(polyline)):
@@ -74,8 +76,27 @@ def filter_out(polyline_str):
         return polyline_str
 
     new_pl = start_end_hiding(pl, IGNORE_START_END_RANGE)
-    new_pl = range_hiding(new_pl, IGNORE_POLYLINE, IGNORE_RANGE)
-
-    if not new_pl:
+    # Keep one continuous visible segment. Joining points across a hidden area
+    # would draw an invented straight line through that area.
+    segments, segment = [], []
+    for point in new_pl:
+        hidden = point_in_list_points_range(point, IGNORE_POLYLINE, IGNORE_RANGE)
+        if IGNORE_START_END_RANGE > 0:
+            hidden |= point_in_list_points_range(
+                point, [pl[0], pl[-1]], IGNORE_START_END_RANGE
+            )
+        if hidden:
+            if len(segment) >= 2:
+                segments.append(segment)
+            segment = []
+        else:
+            segment.append(point)
+    if len(segment) >= 2:
+        segments.append(segment)
+    if not segments:
         return
-    return polyline.encode(new_pl)
+    longest = max(
+        segments,
+        key=lambda points: sum(haversine(a, b) for a, b in zip(points, points[1:])),
+    )
+    return polyline.encode(longest)

@@ -14,11 +14,6 @@ import { sportLabel, sportColor, speedLabel } from '../core/sports';
 import { hasRoute } from '../core/routeFallback';
 
 type SportType = string;
-const trackPlaceholders = Array.from({ length: 40 }, (_, id) => ({
-  id,
-  delay: id * 20,
-}));
-
 interface TracksPageProps {
   activities: Activity[];
   filter: string;
@@ -181,62 +176,25 @@ export function TracksPage({
     return { totalDist, totalTime, avgPace: runs ? speed / runs : 0 };
   }, [base]);
 
-  // Cluster tracks — defer heavy work
-  type Cluster = { representative: Activity; count: number; color: string };
-  const [clusteredTracks, setClusteredTracks] = useState<Cluster[]>([]);
-  const [clusteredInput, setClusteredInput] = useState<Activity[] | null>(null);
-  const clustering = clusteredInput !== withPolyline;
-
-  useEffect(() => {
-    const worker = new Worker(
-      new URL('../workers/clusterTracks.worker.ts', import.meta.url),
-      { type: 'module' }
-    );
-    worker.onmessage = ({
-      data,
-    }: MessageEvent<{ index: number; count: number }[]>) => {
-      setClusteredTracks(
-        data.map(({ index, count }) => ({
-          representative: withPolyline[index],
-          count,
-          color: getColor(withPolyline[index]),
-        }))
-      );
-      setClusteredInput(withPolyline);
-    };
-    // If workers are unavailable, keep every route usable instead of an endless spinner.
-    worker.onerror = () => {
-      setClusteredTracks(
-        withPolyline.map((representative) => ({
-          representative,
-          count: 1,
-          color: getColor(representative),
-        }))
-      );
-      setClusteredInput(withPolyline);
-    };
-    worker.postMessage(
-      withPolyline.map(
-        ({ summary_polyline, start_date_local, distance, type }) => ({
-          type,
-          summary_polyline,
-          start_date_local,
-          distance,
-        })
-      )
-    );
-    return () => worker.terminate();
-  }, [withPolyline]);
+  // Every card is one activity; repeated routes on different dates stay distinct.
+  const tracks = useMemo(
+    () =>
+      withPolyline.map((representative) => ({
+        representative,
+        color: getColor(representative),
+      })),
+    [withPolyline]
+  );
 
   const sortedTracks = useMemo(
     () =>
-      [...clusteredTracks].sort((a, b) =>
+      [...tracks].sort((a, b) =>
         sortBy === 'distance'
           ? b.representative.distance - a.representative.distance
           : new Date(b.representative.start_date_local).getTime() -
             new Date(a.representative.start_date_local).getTime()
       ),
-    [clusteredTracks, sortBy]
+    [tracks, sortBy]
   );
 
   const handleSelectTrack = useCallback(
@@ -598,7 +556,7 @@ export function TracksPage({
                     }
                   }}
                   data-export-hidden
-                  disabled={exporting || clustering || !clusteredTracks.length}
+                  disabled={exporting || !tracks.length}
                   className="flex h-6 w-6 items-center justify-center rounded text-[var(--color-muted)] transition-all hover:text-[var(--color-text)] disabled:opacity-50"
                   title={locale === 'zh' ? '导出图片' : 'Export as image'}
                 >
@@ -653,23 +611,13 @@ export function TracksPage({
                 )}
               </p>
             )}
-            {clustering ? (
-              <div className="flex flex-wrap gap-1">
-                {trackPlaceholders.map((placeholder) => (
-                  <div
-                    key={placeholder.id}
-                    className="h-[80px] w-[80px] animate-pulse rounded bg-[var(--color-border)]"
-                    style={{ animationDelay: `${placeholder.delay}ms` }}
-                  />
-                ))}
-              </div>
-            ) : clusteredTracks.length === 0 ? (
+            {tracks.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--color-muted)]">
                 {locale === 'zh' ? '暂无轨迹数据' : 'No tracks found'}
               </p>
             ) : (
               <div className="flex flex-wrap gap-1">
-                {sortedTracks.map(({ representative: a, count, color }) => (
+                {sortedTracks.map(({ representative: a, color }) => (
                   <div key={a.run_id} className="track-cell relative">
                     <TrackThumb
                       activity={a}
@@ -677,18 +625,13 @@ export function TracksPage({
                       selected={selectedActivity?.run_id === a.run_id}
                       onClick={handleSelectTrack}
                     />
-                    {count > 1 && (
-                      <span className="pointer-events-none absolute right-1 bottom-1 rounded bg-[var(--color-bg)]/80 px-1 py-0.5 text-[9px] leading-none font-bold text-[var(--color-muted)]">
-                        ×{count}
-                      </span>
-                    )}
                   </div>
                 ))}
               </div>
             )}
 
             {/* Legend + sort */}
-            {!clustering && clusteredTracks.length > 0 && (
+            {tracks.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-muted)]">
                 {allSportTabs
                   .filter(
@@ -705,8 +648,7 @@ export function TracksPage({
                   ))}
                 <div className="ml-auto flex items-center gap-1">
                   <span>
-                    {clusteredTracks.length}{' '}
-                    {locale === 'zh' ? '条路线' : 'routes'}
+                    {tracks.length} {locale === 'zh' ? '条路线' : 'routes'}
                   </span>
                   <span className="mx-1.5 text-[var(--color-border)]">·</span>
                   <button

@@ -22,8 +22,9 @@ test('dashboard preserves activities and navigates at the Pages subpath', async 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Tracks', exact: true }).click();
   await expect(page).toHaveURL(/\/running_page\/tracks$/);
-  await page.getByRole('button', { name: 'Summary', exact: true }).click();
-  await expect(page).toHaveURL(/\/running_page\/summary$/);
+  await expect(
+    page.getByRole('button', { name: 'Summary', exact: true })
+  ).toHaveCount(0);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL(/\/running_page\/$/);
   await page

@@ -1,17 +1,20 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { Activity, SportFilter } from '../types';
 import { useLocale } from '../hooks/useLocale';
 import { formatDistance, parseMovingTime } from '../hooks/useActivities';
 import { AVATAR } from '../config';
+import { sportLabel } from '../core/sports';
 
 interface ProfileCardProps {
   activities: Activity[];
   filter?: SportFilter;
+  children?: ReactNode;
 }
 
 export const ProfileCard = memo(function ProfileCard({
   activities,
   filter = 'all',
+  children,
 }: ProfileCardProps) {
   const { t, locale } = useLocale();
 
@@ -25,6 +28,24 @@ export const ProfileCard = memo(function ProfileCard({
     (s, a) => s + parseMovingTime(a.moving_time),
     0
   );
+  const withAscent = filteredActivities.filter(
+    (activity) =>
+      typeof activity.elevation_gain === 'number' &&
+      Number.isFinite(activity.elevation_gain) &&
+      activity.elevation_gain >= 0
+  );
+  const recordedAscent = withAscent.reduce(
+    (sum, activity) => sum + activity.elevation_gain!,
+    0
+  );
+  const longestActivity = filteredActivities.reduce<Activity | null>(
+    (longest, activity) =>
+      Number.isFinite(activity.distance) &&
+      activity.distance > (longest?.distance ?? 0)
+        ? activity
+        : longest,
+    null
+  );
 
   const allDates = activities.map((a) =>
     new Date(a.start_date_local).getFullYear()
@@ -35,7 +56,10 @@ export const ProfileCard = memo(function ProfileCard({
   const formatHours = (secs: number) => `${(secs / 3600).toFixed(1)}h`;
 
   return (
-    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 hover:border-[var(--color-accent)]/30 hover:bg-[var(--color-accent)]/5 hover:shadow-[var(--color-accent)]/5 hover:shadow-lg">
+    <section
+      aria-label={locale === 'zh' ? '活动概览' : 'Activity overview'}
+      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 hover:border-[var(--color-accent)]/30 hover:bg-[var(--color-accent)]/5 hover:shadow-[var(--color-accent)]/5 hover:shadow-lg"
+    >
       {/* Avatar top-left + Distance */}
       <div className="flex items-center gap-4">
         <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 border-[var(--color-border)]">
@@ -133,6 +157,42 @@ export const ProfileCard = memo(function ProfileCard({
           <p className="text-lg font-bold">{formatHours(totalSeconds)}</p>
         </div>
       </div>
-    </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--color-border)] pt-4 text-center">
+        <div
+          title={
+            locale === 'zh'
+              ? `${withAscent.length}/${totalCount} 次活动有爬升记录`
+              : `Ascent recorded for ${withAscent.length} of ${totalCount} activities`
+          }
+        >
+          <p className="text-xs text-[var(--color-muted)]">
+            {locale === 'zh' ? '已记录爬升' : 'Recorded ascent'}
+          </p>
+          <p className="mt-1 font-mono text-lg font-bold">
+            {withAscent.length
+              ? `${Math.round(recordedAscent).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} m`
+              : '—'}
+          </p>
+        </div>
+        <div
+          className="border-l border-[var(--color-border)]"
+          title={
+            longestActivity
+              ? `${sportLabel(longestActivity.type, locale)} · ${longestActivity.name}`
+              : undefined
+          }
+        >
+          <p className="text-xs text-[var(--color-muted)]">
+            {locale === 'zh' ? '最长单次' : 'Longest activity'}
+          </p>
+          <p className="mt-1 font-mono text-lg font-bold">
+            {longestActivity
+              ? `${(longestActivity.distance / 1000).toFixed(1)} km`
+              : '—'}
+          </p>
+        </div>
+      </div>
+      {children}
+    </section>
   );
 });

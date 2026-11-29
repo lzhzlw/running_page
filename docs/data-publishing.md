@@ -1,45 +1,26 @@
-# Activity publishing
+# Data publishing boundary
 
-The Garmin sync runs daily at 00:00 UTC (08:00 Asia/Shanghai), or manually from
-Actions → Run Data Sync. GitHub may delay scheduled runs.
+`lzhzlw/running_page-data` is the private source of truth: it owns original tracks,
+the activity database, Garmin sync, duplicate detection and privacy settings.
+It runs daily at 00:00 UTC (08:00 Beijing time) or on manual dispatch.
 
-The database retains all sport types. The website JSON and dashboard publish only
-Run, Walk, Hike, Kayak, Ride and Track Me (Garmin exports Track Me as `other`).
-Distance and time totals use the original Garmin summary, even when a displayed
-route is cropped or fully hidden.
+The private workflow regenerates displayed routes from the originals, hiding
+250 m at each end and points/segments near either original endpoint. It validates
+every displayed route against the private database and an allowlist of fields.
+Detailed addresses and Garmin source IDs are omitted. Only Run, Ride, Walk,
+Hike, Kayak and Track Me are published. Empty or invalid exports fail closed.
 
-## Duplicate handling
+The private repository has a write deploy key scoped to this public repository.
+It can update Git files here but cannot read other repositories or manage the
+account. Only `src/static/activities.json` is staged by the publishing step.
+This public repository has no private-repository or Garmin credential.
 
-Garmin summaries are authoritative. Exact timestamps and compatible distances
-match existing imports. A legacy cropped copy also requires the same sport,
-starts and ends within 15 minutes, at least 85% overlap of the shorter recording
-and 75% of the longer, a distance ratio of 0.65–1.15, and at least 80% of sampled
-legacy route points within 100 metres of the Garmin route. Ambiguous matches to
-multiple Garmin recordings are retained. GPS-less records are not fuzzy-matched.
+The public CI and Pages workflow reject tracked raw files, unapproved export
+fields, detailed addresses, duplicate IDs and unrequested sport types. GitHub
+Pages remains at the existing URL and the displayed data remains public.
 
-Older legacy-only copies use the same criteria. Only groups in which every pair
-matches are merged, keeping the most detailed route. Repeated routes on different
-dates and different sports are retained. Tracks shows one card per activity,
-ordered by distance from longest to shortest.
-
-## Display privacy
-
-`IGNORE_START_END_RANGE: 250` hides at least 250 metres along each end of the route
-and points within 250 metres of either original endpoint. Short tracks can become
-fully hidden. If a route crosses a hidden area repeatedly, only the longest
-continuous visible section is published, avoiding artificial lines through it.
-Legacy street-address strings are omitted from the website JSON. The scheduled
-sync applies this crop to all existing and newly downloaded recordings on every
-run; originals remain intact so changing the crop does not compound it.
-
-The profile card shows the longest single activity and the sum of known ascent
-values for the current filter. Missing ascent is excluded, with the coverage
-shown in a tooltip; a fully unknown ascent total displays a dash.
-Personal Best is embedded in the same card, retains its all-time running scope,
-and still selects the corresponding activity when clicked.
-
-This is display cropping, not access control. This public repository still has
-original GPX files, a database and Git history. They can contain complete routes.
-Moving raw data to private storage and protecting the site plus data endpoints
-requires a separate migration. A client-side question/password or robots.txt
-does not protect downloadable activity data.
+Historical copies require history cleanup as well as deletion from the current
+tree. GitHub may retain pull-request refs, cached commits and copies in the fork
+network after branches are rewritten. A repository owner must request sensitive
+data removal through GitHub Support for those server-side references. History
+rewriting cannot retract copies already downloaded by someone else.

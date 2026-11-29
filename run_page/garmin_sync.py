@@ -62,7 +62,11 @@ class Garmin:
             # Tokens created by garmin-mcp-auth / python-garminconnect 0.3.2.
             from garminconnect.client import Client
 
-            domain = "garmin.cn" if auth_domain and str(auth_domain).upper() == "CN" else "garmin.com"
+            domain = (
+                "garmin.cn"
+                if auth_domain and str(auth_domain).upper() == "CN"
+                else "garmin.com"
+            )
             self.native_client = Client(domain=domain)
             self.native_client.loads(secret_string)
             self.native_lock = asyncio.Lock()
@@ -280,9 +284,11 @@ async def get_activity_id_list(client, start=0, existing_dates=None):
     activities = await client.get_activities(start, 100)
     if len(activities) > 0:
         ids = [
-            str(a["activityId"]) for a in activities
-            if a.get("activityId") and
-            str(a.get("startDateLocal", "")).replace("T", " ")[:19] not in (existing_dates or set())
+            str(a["activityId"])
+            for a in activities
+            if a.get("activityId")
+            and str(a.get("startDateLocal", "")).replace("T", " ")[:19]
+            not in (existing_dates or set())
         ]
         print("Syncing Activity IDs")
         return ids + await get_activity_id_list(client, start + 100, existing_dates)
@@ -314,7 +320,9 @@ async def download_new_activities(
     existing_dates = set()
     if os.path.exists(SQL_FILE):
         with sqlite3.connect(SQL_FILE) as db:
-            existing_dates = {row[0] for row in db.execute("SELECT start_date_local FROM activities")}
+            existing_dates = {
+                row[0] for row in db.execute("SELECT start_date_local FROM activities")
+            }
     activity_ids = await get_activity_id_list(client, existing_dates=existing_dates)
     to_generate_garmin_ids = list(set(activity_ids) - set(downloaded_ids))
     print(f"{len(to_generate_garmin_ids)} new activities to be downloaded")

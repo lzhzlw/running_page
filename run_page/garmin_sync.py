@@ -8,6 +8,7 @@ import asyncio
 import logging
 import os
 import sys
+import sqlite3
 import time
 import traceback
 import zipfile
@@ -50,15 +51,29 @@ class Garmin:
         Init module
         """
         self.req = httpx.AsyncClient(timeout=TIME_OUT)
-        self.cf_req = cloudscraper.CloudScraper()
         self.URL_DICT = (
             GARMIN_CN_URL_DICT
             if auth_domain and str(auth_domain).upper() == "CN"
             else GARMIN_COM_URL_DICT
         )
+        self.modern_url = self.URL_DICT.get("MODERN_URL")
+        self.native_client = None
+        if secret_string.lstrip().startswith("{"):
+            # Tokens created by garmin-mcp-auth / python-garminconnect 0.3.2.
+            from garminconnect.client import Client
+
+            domain = "garmin.cn" if auth_domain and str(auth_domain).upper() == "CN" else "garmin.com"
+            self.native_client = Client(domain=domain)
+            self.native_client.loads(secret_string)
+            self.native_lock = asyncio.Lock()
+            self.is_only_running = is_only_running
+            self.upload_url = self.URL_DICT.get("UPLOAD_URL")
+            self.activity_url = self.URL_DICT.get("ACTIVITY_URL")
+            self.headers = {}
+            return
+        self.cf_req = cloudscraper.CloudScraper()
         if auth_domain and str(auth_domain).upper() == "CN":
             garth.configure(domain="garmin.cn")
-        self.modern_url = self.URL_DICT.get("MODERN_URL")
         garth.client.loads(secret_string)
         if garth.client.oauth2_token.expired:
             garth.client.refresh_oauth2()
@@ -77,6 +92,9 @@ class Garmin:
         """
         Fetch and return data
         """
+        if self.native_client is not None:
+            path = url.removeprefix(self.modern_url)
+            return await asyncio.to_thread(self.native_client.connectapi, path)
         try:
             response = await self.req.get(url, headers=self.headers)
             if response.status_code == 429:
@@ -97,7 +115,7 @@ class Garmin:
                     "Exception occurred during data retrieval - perhaps session expired - trying relogin: %s"
                     % err
                 )
-                await self.fetch_data(url, retrying=True)
+                return await self.fetch_data(url, retrying=True)
 
     async def get_activities(self, start, limit):
         """
@@ -113,6 +131,10 @@ class Garmin:
         if file_type == "fit":
             url = f"{self.modern_url}/download-service/files/activity/{activity_id}"
         logger.info(f"Download activity from {url}")
+        if self.native_client is not None:
+            path = url.removeprefix(self.modern_url)
+            async with self.native_lock:
+                return await asyncio.to_thread(self.native_client.download, path)
         response = await self.req.get(url, headers=self.headers)
         response.raise_for_status()
         return response.read()
@@ -251,14 +273,19 @@ async def download_garmin_data(client, activity_id, file_type="gpx"):
     except Exception as e:
         print(f"Failed to download activity {activity_id}: {str(e)}")
         traceback.print_exc()
+        raise
 
 
-async def get_activity_id_list(client, start=0):
+async def get_activity_id_list(client, start=0, existing_dates=None):
     activities = await client.get_activities(start, 100)
     if len(activities) > 0:
-        ids = list(map(lambda a: str(a.get("activityId", "")), activities))
+        ids = [
+            str(a["activityId"]) for a in activities
+            if a.get("activityId") and
+            str(a.get("startDateLocal", "")).replace("T", " ")[:19] not in (existing_dates or set())
+        ]
         print("Syncing Activity IDs")
-        return ids + await get_activity_id_list(client, start + 100)
+        return ids + await get_activity_id_list(client, start + 100, existing_dates)
     else:
         return []
 
@@ -283,7 +310,12 @@ async def download_new_activities(
     client = Garmin(secret_string, auth_domain, is_only_running)
     # because I don't find a para for after time, so I use garmin-id as filename
     # to find new run to generage
-    activity_ids = await get_activity_id_list(client)
+    # Preserve Strava history and avoid reimporting the same run under a Garmin ID.
+    existing_dates = set()
+    if os.path.exists(SQL_FILE):
+        with sqlite3.connect(SQL_FILE) as db:
+            existing_dates = {row[0] for row in db.execute("SELECT start_date_local FROM activities")}
+    activity_ids = await get_activity_id_list(client, existing_dates=existing_dates)
     to_generate_garmin_ids = list(set(activity_ids) - set(downloaded_ids))
     print(f"{len(to_generate_garmin_ids)} new activities to be downloaded")
 
@@ -335,7 +367,7 @@ if __name__ == "__main__":
         help="to download personal documents or ebook",
     )
     options = parser.parse_args()
-    secret_string = options.secret_string
+    secret_string = os.environ.get("GARMIN_SECRET_STRING") or options.secret_string
     auth_domain = (
         "CN" if options.is_cn else config("sync", "garmin", "authentication_domain")
     )

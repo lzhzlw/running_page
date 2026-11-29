@@ -1,6 +1,7 @@
 from typing import List, Tuple
 import polyline
 import os
+import math
 from haversine import haversine
 
 try:
@@ -44,7 +45,9 @@ def range_hiding(
 
 
 def start_end_hiding(polyline: List[Tuple[float]], distance: int) -> List[Tuple[float]]:
-    start_index, end_index = 0, len(polyline) - 1
+    if distance <= 0:
+        return polyline
+    start_index, end_index = len(polyline), -1
 
     starting_distance = 0
     for i in range(1, len(polyline)):
@@ -66,6 +69,29 @@ def start_end_hiding(polyline: List[Tuple[float]], distance: int) -> List[Tuple[
     return polyline[start_index : end_index + 1]
 
 
+def crosses_hidden_area(start, end, centers, distance):
+    """Also reject sparse segments that cross a privacy circle between vertices."""
+    if distance <= 0:
+        return False
+    for lat, lon in centers:
+        scale = math.cos(math.radians(lat))
+
+        def xy(point):
+            return (
+                math.radians((point[1] - lon + 180) % 360 - 180) * 6371 * scale,
+                math.radians(point[0] - lat) * 6371,
+            )
+
+        ax, ay = xy(start)
+        bx, by = xy(end)
+        dx, dy = bx - ax, by - ay
+        length = dx * dx + dy * dy
+        t = max(0, min(1, -(ax * dx + ay * dy) / length)) if length else 0
+        if (ax + t * dx) ** 2 + (ay + t * dy) ** 2 <= (distance * 1.01) ** 2:
+            return True
+    return False
+
+
 def filter_out(polyline_str):
     if not polyline_str:
         return
@@ -74,8 +100,33 @@ def filter_out(polyline_str):
         return polyline_str
 
     new_pl = start_end_hiding(pl, IGNORE_START_END_RANGE)
-    new_pl = range_hiding(new_pl, IGNORE_POLYLINE, IGNORE_RANGE)
-
-    if not new_pl:
+    # Keep one continuous visible segment. Joining points across a hidden area
+    # would draw an invented straight line through that area.
+    segments, segment = [], []
+    for point in new_pl:
+        hidden = point_in_list_points_range(point, IGNORE_POLYLINE, IGNORE_RANGE)
+        if IGNORE_START_END_RANGE > 0:
+            hidden |= point_in_list_points_range(
+                point, [pl[0], pl[-1]], IGNORE_START_END_RANGE
+            )
+        crossing = segment and (
+            crosses_hidden_area(segment[-1], point, IGNORE_POLYLINE, IGNORE_RANGE)
+            or crosses_hidden_area(
+                segment[-1], point, [pl[0], pl[-1]], IGNORE_START_END_RANGE
+            )
+        )
+        if hidden or crossing:
+            if len(segment) >= 2:
+                segments.append(segment)
+            segment = []
+        if not hidden:
+            segment.append(point)
+    if len(segment) >= 2:
+        segments.append(segment)
+    if not segments:
         return
-    return polyline.encode(new_pl)
+    longest = max(
+        segments,
+        key=lambda points: sum(haversine(a, b) for a, b in zip(points, points[1:])),
+    )
+    return polyline.encode(longest)

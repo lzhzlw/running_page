@@ -16,6 +16,7 @@ from generator.db import Activity, init_db
 from polyline_processor import filter_out
 
 ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED_SPORTS = {"Run", "Walk", "Hike", "Kayak", "Ride"}
 
 
 def sport_type(key):
@@ -143,6 +144,64 @@ def read_route(path):
     return polyline.encode(segments) if len(segments) >= 2 else None
 
 
+def cropped_duplicate(legacy, native):
+    """Match a cropped legacy export to one Garmin recording conservatively."""
+    if legacy.type != native.type or not legacy.start_date or not native.start_date:
+        return False
+    if not legacy.summary_polyline or not native.summary_polyline:
+        return False
+    start = dt.datetime.fromisoformat(utc_timestamp(legacy.start_date))
+    other_start = dt.datetime.fromisoformat(utc_timestamp(native.start_date))
+    duration = (
+        legacy.elapsed_time or legacy.moving_time or dt.timedelta()
+    ).total_seconds()
+    other_duration = (
+        native.elapsed_time or native.moving_time or dt.timedelta()
+    ).total_seconds()
+    if (
+        min(duration, other_duration) < 300
+        or abs((start - other_start).total_seconds()) > 900
+    ):
+        return False
+    end = start + dt.timedelta(seconds=duration)
+    other_end = other_start + dt.timedelta(seconds=other_duration)
+    overlap = (min(end, other_end) - max(start, other_start)).total_seconds()
+    if (
+        abs((end - other_end).total_seconds()) > 900
+        or overlap / min(duration, other_duration) < 0.85
+        or overlap / max(duration, other_duration) < 0.75
+        or not native.distance
+        or not 0.65 <= (legacy.distance or 0) / native.distance <= 1.15
+    ):
+        return False
+    points = polyline.decode(legacy.summary_polyline)
+    route = polyline.decode(native.summary_polyline)
+    if len(points) < 2 or len(route) < 2:
+        return False
+    # The legacy route can be much sparser than Garmin's. Compare with segments,
+    # not just sampled vertices, so simplification alone does not prevent a match.
+    scale = math.cos(math.radians(points[0][0]))
+    route_xy = [(lon * scale * 111195, lat * 111195) for lat, lon in route]
+
+    def near_route(point):
+        lat, lon = point
+        x, y = lon * scale * 111195, lat * 111195
+        for (ax, ay), (bx, by) in zip(route_xy, route_xy[1:]):
+            dx, dy = bx - ax, by - ay
+            length = dx * dx + dy * dy
+            t = (
+                max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / length))
+                if length
+                else 0
+            )
+            if (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= 100**2:
+                return True
+        return False
+
+    samples = points[:: max(1, len(points) // 20)]
+    return sum(near_route(p) for p in samples) / len(samples) >= 0.8
+
+
 def sync(client, db_path, output, gpx_dir):
     session = init_db(str(db_path))
     rows = session.query(Activity).all()
@@ -169,11 +228,16 @@ def sync(client, db_path, output, gpx_dir):
         matches = [
             r
             for r in rows
-            if (
-                utc_timestamp(r.start_date) == utc
-                or (not r.start_date and r.start_date_local == local)
+            if r.run_id == -int(source_id)
+            or (
+                r.type
+                == sport_type(item.get("activityType", {}).get("typeKey", "other"))
+                and (
+                    utc_timestamp(r.start_date) == utc
+                    or (not r.start_date and r.start_date_local == local)
+                )
+                and abs((r.distance or 0) - distance) <= max(50, distance * 0.03)
             )
-            and abs((r.distance or 0) - distance) <= max(50, distance * 0.03)
         ]
         if matches:
             row = max(matches, key=lambda r: len(r.summary_polyline or ""))
@@ -235,11 +299,63 @@ def sync(client, db_path, output, gpx_dir):
             "elevation_gain": item.get("elevationGain"),
             "location_details": locations.resolve(point),
         }
+    native_rows = [r for r in rows if r.run_id in metadata]
+    cropped_duplicates = 0
+    for legacy in list(rows):
+        if legacy.run_id in metadata:
+            continue
+        candidates = [r for r in native_rows if cropped_duplicate(legacy, r)]
+        # Ambiguous matches remain intact for manual review.
+        if len(candidates) == 1:
+            session.delete(legacy)
+            rows.remove(legacy)
+            cropped_duplicates += 1
+    # Older activities may have two legacy imports and no current Garmin copy.
+    # Collapse only mutually matching groups, never a chain of overlapping events.
+    legacy_rows = [r for r in rows if r.run_id not in metadata]
+    edges = {r.run_id: set() for r in legacy_rows}
+    by_id = {r.run_id: r for r in legacy_rows}
+    for index, row in enumerate(legacy_rows):
+        for other in legacy_rows[index + 1 :]:
+            if cropped_duplicate(row, other) or cropped_duplicate(other, row):
+                edges[row.run_id].add(other.run_id)
+                edges[other.run_id].add(row.run_id)
+    visited = set()
+    legacy_duplicates = 0
+    for run_id in edges:
+        if run_id in visited:
+            continue
+        pending, component = [run_id], set()
+        while pending:
+            current = pending.pop()
+            if current not in component:
+                component.add(current)
+                pending.extend(edges[current] - component)
+        visited.update(component)
+        if len(component) < 2 or any(
+            edges[key] & component != component - {key} for key in component
+        ):
+            continue
+        group = [by_id[key] for key in component]
+        keep = max(
+            group,
+            key=lambda r: (len(r.summary_polyline or ""), r.distance or 0, -r.run_id),
+        )
+        for duplicate in group:
+            if duplicate is not keep:
+                session.delete(duplicate)
+                rows.remove(duplicate)
+                legacy_duplicates += 1
     # Publish only after all summary updates complete successfully.
     session.flush()
     result = []
     for row in sorted(rows, key=lambda r: r.start_date_local):
+        if row.type not in PUBLISHED_SPORTS:
+            continue
         data = row.to_dict()
+        # Legacy reverse-geocoded strings can contain street/house addresses.
+        # Publish only the broad administrative location_details below.
+        data["location_country"] = ""
         original_route = data.get("summary_polyline")
         data["summary_polyline"] = filter_out(original_route)
         data.update(metadata.get(row.run_id, {}))
@@ -264,6 +380,8 @@ def sync(client, db_path, output, gpx_dir):
                 "garmin_activities": len(summaries),
                 "added": added,
                 "deduplicated": duplicates,
+                "cropped_duplicates": cropped_duplicates,
+                "legacy_duplicates": legacy_duplicates,
                 "routes_recovered": recovered,
                 "download_failures": failures,
                 "published": len(result),

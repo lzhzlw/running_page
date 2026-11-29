@@ -13,7 +13,14 @@ export interface Activity {
   average_speed: number; // m/s
   elevation_gain?: number | null;
   source?: string;
+  source_id?: string;
+  gps_status?: string;
+  location_details?: {
+    country: string;
+    country_code: string;
+    region: string | null;
+  } | null;
   streak: number;
 }
 
-export type SportFilter = 'all' | 'Run';
+export type SportFilter = string;

@@ -27,3 +27,6 @@ garmin-fit-sdk
 haversine==2.8.0
 garth
 pycryptodome
+
+# Garmin activity summaries preserve sport types and GPS-less records
+garminconnect==0.3.2

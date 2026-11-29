@@ -8,6 +8,7 @@ import {
   formatPace,
 } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
+import { sportLabel } from '../core/sports';
 
 const MAX_VISIBLE_YEARS = 10;
 // One week column: h-3/w-3 cell (12px) + gap-[3px]
@@ -21,18 +22,20 @@ interface HeatmapProps {
   onSelectActivity?: (a: Activity | null) => void;
 }
 
-// Map any activity type to the 4 display categories
-function toDisplayType(type: string): 'Run' | 'Ride' | 'Hike' | 'Training' {
-  if (type === 'Run') return 'Run';
-  if (type === 'Ride') return 'Ride';
-  if (type === 'Hike') return 'Hike';
-  return 'Training';
+// Keep distance sports separate; other activities use training duration/count.
+function toDisplayType(type: string): string {
+  return ['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim'].includes(type)
+    ? type
+    : 'Training';
 }
 
 const TYPE_PALETTES: Record<string, string[]> = {
   Run: ['#fed7aa', '#fb923c', '#f97316', '#ea580c'],
   Ride: ['#bfdbfe', '#60a5fa', '#3b82f6', '#2563eb'],
   Hike: ['#bbf7d0', '#4ade80', '#22c55e', '#16a34a'],
+  Walk: ['#ede9fe', '#c4b5fd', '#a78bfa', '#7c3aed'],
+  Kayak: ['#cffafe', '#67e8f9', '#06b6d4', '#0891b2'],
+  Swim: ['#cffafe', '#67e8f9', '#06b6d4', '#0891b2'],
   Training: ['#fce7f3', '#f9a8d4', '#ec4899', '#db2777'],
 };
 
@@ -47,7 +50,7 @@ function getColor(distance: number, max: number, filter: SportFilter): string {
     Hike: TYPE_PALETTES.Hike,
     Gym: ['#cffafe', '#67e8f9', '#0891b2', '#155e75'],
   };
-  const palette = colors[filter] ?? colors.all;
+  const palette = colors[filter] ?? TYPE_PALETTES[filter] ?? colors.all;
   return palette[level - 1] ?? palette[0];
 }
 
@@ -70,13 +73,11 @@ function typeLabel(type: string, locale: string): string {
     StairStepper: { zh: '楼梯机', en: 'Stair Stepper' },
     WaterSport: { zh: '水上运动', en: 'Water Sport' },
   };
-  return map[type]?.[locale as 'zh' | 'en'] ?? type;
+  return map[type]?.[locale as 'zh' | 'en'] ?? sportLabel(type, locale);
 }
 
 // Dominant display type for a day (by distance; Training is fallback)
-function dominantDisplayType(
-  acts: Activity[]
-): 'Run' | 'Ride' | 'Hike' | 'Training' {
+function dominantDisplayType(acts: Activity[]): string {
   if (acts.length === 0) return 'Training';
   const sorted = [...acts].sort((a, b) => b.distance - a.distance);
   return toDisplayType(sorted[0].type);
@@ -126,6 +127,9 @@ function buildYearGrid(
   // Per-type max (for "all" mode per-type intensity)
   // Training uses time (seconds), others use distance
   const typeMaxMap: Record<string, number> = {
+    Walk: 1,
+    Kayak: 1,
+    Swim: 1,
     Run: 1,
     Ride: 1,
     Hike: 1,
@@ -234,7 +238,9 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
       );
   }
 
-  const isGym = false;
+  const isGym =
+    filter !== 'all' &&
+    !['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim'].includes(filter);
   const isAll = filter === 'all';
 
   const yearData = useMemo(() => {
@@ -270,7 +276,9 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
         )
         .map((a) => toDisplayType(a.type))
     );
-    return (['Run', 'Training'] as const).filter((t) => types.has(t));
+    return (
+      ['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim', 'Training'] as const
+    ).filter((t) => types.has(t));
   }, [activities, selectedYear, isAll]);
 
   // Gym: monthly session breakdown
@@ -590,7 +598,7 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
                     ))}
                   {week.map((day) => {
                     const bgColor =
-                      day.distance === 0
+                      day.activities.length === 0
                         ? 'var(--color-border)'
                         : isAll
                           ? getColorAll(day.typeRatio, day.domType)

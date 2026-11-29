@@ -17,11 +17,9 @@ import {
 import { useTheme } from '@/hooks/useTheme';
 import { useLocale } from '@/hooks/useLocale';
 import { Header } from '@/components/Header';
-import { StatsCards } from '@/components/StatsCards';
 import { ContributionHeatmap } from '@/components/ContributionHeatmap';
 import { ActivityLog } from '@/components/ActivityLog';
 import { RouteMap } from '@/components/RouteMap';
-import { CalendarWidget } from '@/components/CalendarWidget';
 import { ProfileCard } from '@/components/ProfileCard';
 import { PersonalBest } from '@/components/PersonalBest';
 import { sportLabel } from '@/core/sports';
@@ -31,27 +29,23 @@ const TracksPage = lazy(() =>
     default: module.TracksPage,
   }))
 );
-const SummaryPage = lazy(() =>
-  import('@/components/SummaryPage').then((module) => ({
-    default: module.SummaryPage,
-  }))
-);
-
-type Page = 'home' | 'tracks' | 'summary';
+type Page = 'home' | 'tracks';
 const pageFromPath = (): Page =>
   window.location.pathname
     .slice(import.meta.env.BASE_URL.length)
-    .replace(/\/$/, '') === 'summary'
-    ? 'summary'
-    : window.location.pathname
-          .slice(import.meta.env.BASE_URL.length)
-          .replace(/\/$/, '') === 'tracks'
-      ? 'tracks'
-      : 'home';
+    .replace(/\/$/, '') === 'tracks'
+    ? 'tracks'
+    : 'home';
+
+const publishedSports = new Set(['Run', 'Walk', 'Hike', 'Kayak', 'Ride']);
 
 function Dashboard() {
   const routeSectionRef = useRef<HTMLDivElement>(null);
-  const activities = getActivityData() as Activity[];
+  const data = getActivityData() as Activity[];
+  const activities = useMemo(
+    () => data.filter((activity) => publishedSports.has(activity.type)),
+    [data]
+  );
   const { dark, toggle } = useTheme();
   const { t, locale } = useLocale();
   const [filter, setFilter] = useState('all');
@@ -62,6 +56,9 @@ function Dashboard() {
   const [page, setPage] = useState<Page>(pageFromPath);
 
   useEffect(() => {
+    if (window.location.pathname.endsWith('/summary')) {
+      window.history.replaceState(null, '', import.meta.env.BASE_URL);
+    }
     const onPopState = () => setPage(pageFromPath());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -154,16 +151,7 @@ function Dashboard() {
           </main>
         }
       >
-        {page === 'summary' ? (
-          <SummaryPage
-            activities={sportActivities}
-            onSelectActivity={(activity) => {
-              navigate('home');
-              setYear(null);
-              selectActivity(activity);
-            }}
-          />
-        ) : page === 'tracks' ? (
+        {page === 'tracks' ? (
           <TracksPage
             activities={sportActivities}
             dark={dark}
@@ -179,13 +167,6 @@ function Dashboard() {
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_380px]">
               {/* Left column */}
               <div className="min-w-0 space-y-6 overflow-hidden">
-                <StatsCards
-                  activities={filtered}
-                  allActivities={activities}
-                  year={year}
-                  filter={filter}
-                  onSelectActivity={selectActivity}
-                />
                 <ContributionHeatmap
                   activities={sportActivities}
                   year={heatmapYear}
@@ -220,12 +201,6 @@ function Dashboard() {
                 </div>
                 <PersonalBest
                   activities={activities}
-                  onSelectActivity={selectActivity}
-                />
-                <CalendarWidget
-                  key={year ?? 'all'}
-                  selectedActivity={selectedActivity}
-                  activities={filtered}
                   onSelectActivity={selectActivity}
                 />
               </div>

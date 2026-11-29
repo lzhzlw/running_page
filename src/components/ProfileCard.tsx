@@ -3,7 +3,6 @@ import type { Activity, SportFilter } from '../types';
 import { useLocale } from '../hooks/useLocale';
 import { formatDistance, parseMovingTime } from '../hooks/useActivities';
 import { AVATAR } from '../config';
-import { locationSummary } from '../core/location';
 
 interface ProfileCardProps {
   activities: Activity[];
@@ -33,29 +32,7 @@ export const ProfileCard = memo(function ProfileCard({
   const yearsActive =
     allDates.length > 0 ? Math.max(...allDates) - Math.min(...allDates) + 1 : 0;
 
-  const location = locationSummary(filteredActivities);
   const formatHours = (secs: number) => `${(secs / 3600).toFixed(1)}h`;
-
-  const latest =
-    activities.length > 0
-      ? [...activities].sort(
-          (a, b) =>
-            new Date(b.start_date_local).getTime() -
-            new Date(a.start_date_local).getTime()
-        )[0]
-      : null;
-
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    if (locale === 'zh') {
-      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
-    }
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 hover:border-[var(--color-accent)]/30 hover:bg-[var(--color-accent)]/5 hover:shadow-[var(--color-accent)]/5 hover:shadow-lg">
@@ -93,30 +70,6 @@ export const ProfileCard = memo(function ProfileCard({
               km
             </span>
           </p>
-          <p
-            className="mt-0.5 text-sm text-[var(--color-muted)]"
-            aria-label="Activity locations"
-          >
-            {location.countries}{' '}
-            {locale === 'zh'
-              ? '个国家/地区'
-              : location.countries === 1
-                ? 'country'
-                : 'countries'}{' '}
-            · {location.regions}{' '}
-            {locale === 'zh'
-              ? '个省/州/地区'
-              : location.regions === 1
-                ? 'region'
-                : 'regions'}
-          </p>
-          {location.unknown > 0 && (
-            <p className="text-xs text-[var(--color-muted)]">
-              {locale === 'zh'
-                ? `${location.unknown} 次活动位置未知`
-                : `${location.unknown} activities without a known location`}
-            </p>
-          )}
         </div>
       </div>
 
@@ -180,24 +133,6 @@ export const ProfileCard = memo(function ProfileCard({
           <p className="text-lg font-bold">{formatHours(totalSeconds)}</p>
         </div>
       </div>
-
-      {/* Latest Activity */}
-      {latest && (
-        <div className="mt-4 border-t border-[var(--color-border)] pt-4">
-          <p className="mb-1 text-xs text-[var(--color-muted)]">
-            {locale === 'zh' ? '最近活动' : 'Latest Activity'}
-          </p>
-          <p className="text-sm font-medium">
-            {latest.type === 'Run' ? '🏃 ' : '🚴 '}
-            {latest.name || (latest.type === 'Run' ? 'Run' : 'Ride')}
-            <span className="font-normal text-[var(--color-muted)]">
-              {' '}
-              · {formatDistance(latest.distance)} km ·{' '}
-              {formatDate(latest.start_date_local)}
-            </span>
-          </p>
-        </div>
-      )}
     </div>
   );
 });

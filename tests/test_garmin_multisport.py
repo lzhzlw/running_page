@@ -160,6 +160,12 @@ class MultisportTests(unittest.TestCase):
         with patch("polyline_processor.IGNORE_START_END_RANGE", 0.5):
             short = polyline.encode([(40, -85), (40, -84.999)])
             self.assertIsNone(filter_out(short))
+            # Both middle vertices are outside the circle, but their connecting
+            # line crosses the original start. Do not publish that hidden crossing.
+            sparse_loop = polyline.encode(
+                [(40, -85), (40, -84.98), (40, -85.02), (40, -85)]
+            )
+            self.assertIsNone(filter_out(sparse_loop))
             route = [(40, -85 + i * 0.001) for i in range(31)]
             visible = polyline.decode(filter_out(polyline.encode(route)))
             self.assertTrue(all(haversine(p, route[0]) >= 0.5 for p in visible))

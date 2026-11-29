@@ -37,7 +37,14 @@ const pageFromPath = (): Page =>
     ? 'tracks'
     : 'home';
 
-const publishedSports = new Set(['Run', 'Walk', 'Hike', 'Kayak', 'Ride']);
+const publishedSports = new Set([
+  'Run',
+  'Walk',
+  'Hike',
+  'Kayak',
+  'Ride',
+  'TrackMe',
+]);
 
 function Dashboard() {
   const routeSectionRef = useRef<HTMLDivElement>(null);
@@ -189,7 +196,18 @@ function Dashboard() {
 
               {/* Right column */}
               <div className="flex min-w-0 flex-col gap-6 overflow-hidden">
-                <ProfileCard activities={filtered} filter={filter} />
+                <ProfileCard activities={filtered} filter={filter}>
+                  <PersonalBest
+                    activities={activities}
+                    onSelectActivity={(activity) => {
+                      if (activity && filter !== 'all' && filter !== 'Run') {
+                        setFilter('Run');
+                      }
+                      selectActivity(activity);
+                    }}
+                    embedded
+                  />
+                </ProfileCard>
                 <div ref={routeSectionRef} className="scroll-mt-28">
                   <RouteMap
                     activities={filtered}
@@ -199,10 +217,6 @@ function Dashboard() {
                     onClearSelection={() => setSelectedActivity(null)}
                   />
                 </div>
-                <PersonalBest
-                  activities={activities}
-                  onSelectActivity={selectActivity}
-                />
               </div>
             </div>
           </main>

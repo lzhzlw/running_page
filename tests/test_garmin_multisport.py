@@ -48,6 +48,16 @@ class FakeGarmin:
                 "duration": 1800,
                 "hasPolyline": False,
             },
+            {
+                "activityId": 4,
+                "activityName": "County Track Me",
+                "startTimeLocal": "2026-01-04 08:00:00",
+                "startTimeGMT": "2026-01-04 13:00:00",
+                "activityType": {"typeKey": "other"},
+                "distance": 10000,
+                "duration": 1800,
+                "hasPolyline": False,
+            },
         ]
 
     def connectapi(self, path, params):
@@ -65,7 +75,7 @@ class MultisportTests(unittest.TestCase):
             api = FakeGarmin()
             sync(api, db, output, root / "GPX")
             first = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual([a["type"] for a in first], ["Run", "Ride"])
+            self.assertEqual([a["type"] for a in first], ["Run", "Ride", "TrackMe"])
             self.assertEqual(first[0]["subtype"], "treadmill_running")
             self.assertTrue(
                 all(
@@ -79,6 +89,8 @@ class MultisportTests(unittest.TestCase):
             )
             for row in session.query(Activity):
                 row.start_date += "+00:00"
+                if row.run_id == -4:
+                    row.type = "Other"
             session.commit()
             engine = session.get_bind()
             session.close()
@@ -157,7 +169,7 @@ class MultisportTests(unittest.TestCase):
             self.assertEqual(first, json.loads(output.read_text()))
 
     def test_privacy_hides_short_routes_and_both_endpoint_radii(self):
-        with patch("polyline_processor.IGNORE_START_END_RANGE", 0.5):
+        with patch("polyline_processor.IGNORE_START_END_RANGE", 0.25):
             short = polyline.encode([(40, -85), (40, -84.999)])
             self.assertIsNone(filter_out(short))
             # Both middle vertices are outside the circle, but their connecting
@@ -168,14 +180,65 @@ class MultisportTests(unittest.TestCase):
             self.assertIsNone(filter_out(sparse_loop))
             route = [(40, -85 + i * 0.001) for i in range(31)]
             visible = polyline.decode(filter_out(polyline.encode(route)))
-            self.assertTrue(all(haversine(p, route[0]) >= 0.5 for p in visible))
-            self.assertTrue(all(haversine(p, route[-1]) >= 0.5 for p in visible))
+            self.assertTrue(all(haversine(p, route[0]) >= 0.25 for p in visible))
+            self.assertTrue(all(haversine(p, route[-1]) >= 0.25 for p in visible))
+
+    def test_sync_crops_future_routes_without_compounding_or_modifying_originals(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "polyline_processor.IGNORE_START_END_RANGE", 0.25
+        ):
+            root = Path(directory)
+            route = [(40, -85 + i * 0.001) for i in range(31)]
+            gpx = (
+                "<gpx><trk><trkseg>"
+                + "".join(f'<trkpt lat="{lat}" lon="{lon}"/>' for lat, lon in route)
+                + "</trkseg></trk></gpx>"
+            )
+            (root / "GPX").mkdir()
+            api = FakeGarmin()
+            api.activities = api.activities[:1]
+            api.activities[0]["hasPolyline"] = True
+            output = root / "activities.json"
+            (root / "GPX/1.gpx").write_text(gpx)
+            sync(api, root / "data.db", output, root / "GPX")
+            first = json.loads(output.read_text())
+            api.activities.append(
+                {
+                    **api.activities[0],
+                    "activityId": 2,
+                    "startTimeLocal": "2026-01-02 08:00:00",
+                    "startTimeGMT": "2026-01-02 13:00:00",
+                }
+            )
+            (root / "GPX/2.gpx").write_text(gpx)
+            sync(api, root / "data.db", output, root / "GPX")
+            second = json.loads(output.read_text())
+            self.assertEqual(second[:1], first)
+            self.assertEqual(len(second), 2)
+            for record in second:
+                visible = polyline.decode(record["summary_polyline"])
+                self.assertTrue(all(haversine(p, route[0]) >= 0.25 for p in visible))
+                self.assertTrue(all(haversine(p, route[-1]) >= 0.25 for p in visible))
+                self.assertLess(haversine(visible[0], route[0]), 0.4)
+            self.assertEqual((root / "GPX/1.gpx").read_text(), gpx)
+            session = init_db(str(root / "data.db"))
+            self.assertTrue(
+                all(
+                    row.summary_polyline == polyline.encode(route)
+                    for row in session.query(Activity)
+                )
+            )
+            engine = session.get_bind()
+            session.close()
+            engine.dispose()
 
     def test_types_do_not_default_to_run(self):
         self.assertEqual(sport_type("hiking"), "Hike")
         self.assertEqual(sport_type("cycling"), "Ride")
         self.assertEqual(sport_type("trail_running"), "Run")
         self.assertEqual(sport_type("kayaking_v2"), "Kayak")
+        self.assertEqual(sport_type("other"), "TrackMe")
+        self.assertEqual(sport_type("track_me"), "TrackMe")
 
     def test_locations_use_real_boundaries(self):
         locations = Locations()

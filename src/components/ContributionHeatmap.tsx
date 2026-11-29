@@ -24,7 +24,9 @@ interface HeatmapProps {
 
 // Keep distance sports separate; other activities use training duration/count.
 function toDisplayType(type: string): string {
-  return ['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim'].includes(type)
+  return ['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'TrackMe', 'Swim'].includes(
+    type
+  )
     ? type
     : 'Training';
 }
@@ -35,6 +37,7 @@ const TYPE_PALETTES: Record<string, string[]> = {
   Hike: ['#bbf7d0', '#4ade80', '#22c55e', '#16a34a'],
   Walk: ['#ede9fe', '#c4b5fd', '#a78bfa', '#7c3aed'],
   Kayak: ['#cffafe', '#67e8f9', '#06b6d4', '#0891b2'],
+  TrackMe: ['#fef3c7', '#fcd34d', '#f59e0b', '#d97706'],
   Swim: ['#cffafe', '#67e8f9', '#06b6d4', '#0891b2'],
   Training: ['#fce7f3', '#f9a8d4', '#ec4899', '#db2777'],
 };
@@ -129,6 +132,7 @@ function buildYearGrid(
   const typeMaxMap: Record<string, number> = {
     Walk: 1,
     Kayak: 1,
+    TrackMe: 1,
     Swim: 1,
     Run: 1,
     Ride: 1,
@@ -240,7 +244,9 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
 
   const isGym =
     filter !== 'all' &&
-    !['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim'].includes(filter);
+    !['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'TrackMe', 'Swim'].includes(
+      filter
+    );
   const isAll = filter === 'all';
 
   const yearData = useMemo(() => {
@@ -277,7 +283,16 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
         .map((a) => toDisplayType(a.type))
     );
     return (
-      ['Run', 'Ride', 'Hike', 'Walk', 'Kayak', 'Swim', 'Training'] as const
+      [
+        'Run',
+        'Ride',
+        'Hike',
+        'Walk',
+        'Kayak',
+        'TrackMe',
+        'Swim',
+        'Training',
+      ] as const
     ).filter((t) => types.has(t));
   }, [activities, selectedYear, isAll]);
 

@@ -38,7 +38,7 @@ env:
   GITHUB_EMAIL: "lzhzlw@gmail.com" # default Actions bot you can change it to yours
 
   # IGNORE_BEFORE_SAVING: True # if you want to ignore some data before saving, set this to True
-  IGNORE_START_END_RANGE: 500 # Hide at least 500 m at each end and around both endpoints
+  IGNORE_START_END_RANGE: 250 # Hide at least 250 m at each end and around both endpoints
   # Dont making this huge, just picking points you needing. https://developers.google.com/maps/documentation/utilities/polylineutility using this tool to making your polyline
   IGNORE_POLYLINE: 'ktjrFoemeU~IorGq}DeB'
   IGNORE_RANGE: 10 # Unit meter

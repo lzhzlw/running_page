@@ -28,6 +28,7 @@ const fixtures = [
     run_id: 2,
     name: 'Fixture ride',
     type: 'Ride',
+    elevation_gain: 100,
     summary_polyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
     location_details: {
       country: 'United States',
@@ -54,6 +55,16 @@ const fixtures = [
     type: 'Strength',
     summary_polyline: null,
   },
+  {
+    ...base,
+    run_id: 5,
+    name: 'Fixture Track Me',
+    type: 'TrackMe',
+    subtype: 'other',
+    distance: 12000,
+    elevation_gain: 45,
+    summary_polyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
+  },
 ] as Activity[];
 
 test('missing GPS never borrows another activity route and unknown locations stay unknown', () => {
@@ -61,7 +72,7 @@ test('missing GPS never borrows another activity route and unknown locations sta
   expect(locationSummary(fixtures)).toEqual({
     countries: 2,
     regions: 2,
-    unknown: 2,
+    unknown: 3,
   });
 });
 
@@ -95,8 +106,26 @@ test('only requested sports are visible and cycling units remain distinct', asyn
     log.getByText('Fixture indoor run', { exact: true })
   ).toHaveCount(0);
   await expect(log.getByText('18.0 km/h', { exact: true })).toBeVisible();
+  const profile = page.getByRole('region', {
+    name: 'Activity overview',
+    exact: true,
+  });
+  await expect(
+    profile.getByText('Recorded ascent', { exact: true })
+  ).toBeVisible();
+  await expect(profile.getByText('100 m', { exact: true })).toBeVisible();
+  await expect(
+    profile.getByText('Longest activity', { exact: true })
+  ).toBeVisible();
   await filter.selectOption('Hike');
   await expect(log.getByText('Fixture hike', { exact: true })).toBeVisible();
+  await expect(profile.getByText('—', { exact: true })).toBeVisible();
+  await filter.selectOption('TrackMe');
+  await expect(
+    log.getByText('Fixture Track Me', { exact: true })
+  ).toBeVisible();
+  await expect(profile.getByText('45 m', { exact: true })).toBeVisible();
+  await expect(profile.getByText('12.0 km', { exact: true })).toBeVisible();
   await filter.selectOption('Run');
   await expect(
     log.getByText('Treadmill activity without GPS', { exact: true })
@@ -115,6 +144,7 @@ test('Tracks preserves separate activities on the same route without multipliers
           ...ride,
           run_id: 5,
           name: 'Second ride',
+          distance: 10000,
           start_date_local: '2026-01-02 08:00:00',
         },
       ],
@@ -124,4 +154,55 @@ test('Tracks preserves separate activities on the same route without multipliers
   await page.getByRole('button', { name: 'Tracks', exact: true }).click();
   await expect(page.locator('button.track-thumb')).toHaveCount(2);
   await expect(page.getByText(/^×\d+$/)).toHaveCount(0);
+  await expect(page.locator('button.track-thumb').first()).toHaveAttribute(
+    'aria-label',
+    /Second ride/
+  );
+  await expect(
+    page.getByRole('button', { name: 'Date', exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel('Sorted by distance, longest first', { exact: true })
+  ).toHaveText('Dist');
+});
+
+test('profile contains clickable all-time running personal bests', async ({
+  page,
+}) => {
+  const outdoorRun = {
+    ...fixtures[0],
+    run_id: 6,
+    name: 'Outdoor best run',
+    moving_time: '0:24:00',
+    summary_polyline: fixtures[1].summary_polyline,
+    gps_status: 'available',
+    subtype: 'running',
+  };
+  await page.route('**/activities-*.json', (route) =>
+    route.fulfill({ json: [outdoorRun, fixtures[4]] })
+  );
+  await page.goto('/running_page/');
+  const profile = page.getByRole('region', {
+    name: 'Activity overview',
+    exact: true,
+  });
+  await expect(
+    profile.getByText('Running · All time', { exact: true })
+  ).toBeVisible();
+  await expect(
+    profile.getByRole('button', { name: '5K 24:00', exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /Personal Best/ })
+  ).toHaveCount(1);
+  await page
+    .getByRole('combobox', { name: 'Activity type', exact: true })
+    .selectOption('TrackMe');
+  await profile.getByRole('button', { name: '5K 24:00', exact: true }).click();
+  await expect(
+    page.getByRole('combobox', { name: 'Activity type', exact: true })
+  ).toHaveValue('Run');
+  await expect(
+    page.getByText('Outdoor best run', { exact: true }).first()
+  ).toBeVisible();
 });

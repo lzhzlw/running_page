@@ -6,6 +6,7 @@ import { parseMovingTime } from '../hooks/useActivities';
 interface PersonalBestProps {
   activities: Activity[];
   onSelectActivity?: (a: Activity | null) => void;
+  embedded?: boolean;
 }
 
 function formatTime(seconds: number): string {
@@ -27,6 +28,7 @@ const DISTANCES = [
 export const PersonalBest = memo(function PersonalBest({
   activities,
   onSelectActivity,
+  embedded = false,
 }: PersonalBestProps) {
   const { locale } = useLocale();
 
@@ -73,7 +75,13 @@ export const PersonalBest = memo(function PersonalBest({
   if (!hasBests) return null;
 
   return (
-    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3 hover:border-[var(--color-accent)]/30 hover:bg-[var(--color-accent)]/5 hover:shadow-[var(--color-accent)]/5 hover:shadow-lg">
+    <div
+      className={
+        embedded
+          ? 'mt-4 border-t border-[var(--color-border)] pt-4'
+          : 'rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3 hover:border-[var(--color-accent)]/30 hover:bg-[var(--color-accent)]/5 hover:shadow-[var(--color-accent)]/5 hover:shadow-lg'
+      }
+    >
       <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
         <svg
           className="h-4 w-4 text-[var(--color-accent)]"
@@ -89,6 +97,11 @@ export const PersonalBest = memo(function PersonalBest({
           />
         </svg>
         {locale === 'zh' ? '个人最佳' : 'Personal Best'}
+        {embedded && (
+          <span className="ml-auto text-xs font-normal text-[var(--color-muted)]">
+            {locale === 'zh' ? '跑步 · 全部年份' : 'Running · All time'}
+          </span>
+        )}
       </h3>
 
       <div className="divide-y divide-[var(--color-border)]">

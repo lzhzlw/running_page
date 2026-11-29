@@ -14,6 +14,7 @@ const names: Record<string, [string, string]> = {
   Kayak: ['皮划艇', 'Kayak'],
   Basketball: ['篮球', 'Basketball'],
   Other: ['其他', 'Other'],
+  TrackMe: ['Track Me', 'Track Me'],
 };
 export const sportLabel = (type: string, locale: string) =>
   names[type]?.[locale === 'zh' ? 0 : 1] ?? type;
@@ -27,6 +28,7 @@ export const sportColor = (type: string) =>
       Swim: '#06b6d4',
       Strength: '#eab308',
       Yoga: '#ec4899',
+      TrackMe: '#f59e0b',
     }) as Record<string, string>
   )[type] ?? '#94a3b8';
 export const usesPace = (type: string) =>

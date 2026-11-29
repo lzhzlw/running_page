@@ -16,7 +16,7 @@ from generator.db import Activity, init_db
 from polyline_processor import filter_out
 
 ROOT = Path(__file__).resolve().parent.parent
-PUBLISHED_SPORTS = {"Run", "Walk", "Hike", "Kayak", "Ride"}
+PUBLISHED_SPORTS = {"Run", "Walk", "Hike", "Kayak", "Ride", "TrackMe"}
 
 
 def sport_type(key):
@@ -27,6 +27,9 @@ def sport_type(key):
     return {
         "hiking": "Hike",
         "walking": "Walk",
+        # Garmin exports Track Me recordings under its generic 'other' type.
+        "other": "TrackMe",
+        "track_me": "TrackMe",
         "strength_training": "Strength",
         "yoga": "Yoga",
         "pilates": "Pilates",

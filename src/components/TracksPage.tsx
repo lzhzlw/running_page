@@ -122,7 +122,6 @@ export function TracksPage({
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(
     null
   );
-  const [sortBy, setSortBy] = useState<'date' | 'distance'>('date');
 
   // Export
   const captureRef = useRef<HTMLDivElement>(null);
@@ -188,13 +187,13 @@ export function TracksPage({
 
   const sortedTracks = useMemo(
     () =>
-      [...tracks].sort((a, b) =>
-        sortBy === 'distance'
-          ? b.representative.distance - a.representative.distance
-          : new Date(b.representative.start_date_local).getTime() -
+      [...tracks].sort(
+        (a, b) =>
+          b.representative.distance - a.representative.distance ||
+          new Date(b.representative.start_date_local).getTime() -
             new Date(a.representative.start_date_local).getTime()
       ),
-    [tracks, sortBy]
+    [tracks]
   );
 
   const handleSelectTrack = useCallback(
@@ -651,21 +650,16 @@ export function TracksPage({
                     {tracks.length} {locale === 'zh' ? '条路线' : 'routes'}
                   </span>
                   <span className="mx-1.5 text-[var(--color-border)]">·</span>
-                  <button
-                    aria-pressed={sortBy === 'date'}
-                    onClick={() => setSortBy('date')}
-                    className={`transition-colors ${sortBy === 'date' ? 'font-medium text-[var(--color-text)]' : 'hover:text-[var(--color-text)]'}`}
-                  >
-                    {locale === 'zh' ? '时间' : 'Date'}
-                  </button>
-                  <span className="text-[var(--color-border)]">/</span>
-                  <button
-                    aria-pressed={sortBy === 'distance'}
-                    onClick={() => setSortBy('distance')}
-                    className={`transition-colors ${sortBy === 'distance' ? 'font-medium text-[var(--color-text)]' : 'hover:text-[var(--color-text)]'}`}
+                  <span
+                    className="font-medium text-[var(--color-text)]"
+                    aria-label={
+                      locale === 'zh'
+                        ? '按距离从长到短排序'
+                        : 'Sorted by distance, longest first'
+                    }
                   >
                     {locale === 'zh' ? '距离' : 'Dist'}
-                  </button>
+                  </span>
                 </div>
               </div>
             )}

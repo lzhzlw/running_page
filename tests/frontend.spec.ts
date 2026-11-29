@@ -5,6 +5,10 @@ test('dashboard preserves activities and navigates at the Pages subpath', async 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'warning' || message.type() === 'error')
+      console.log('Browser:', message.text());
+  });
   const dataResponse = page.waitForResponse((response) =>
     /activities-.*\.json/.test(response.url())
   );
@@ -22,8 +26,12 @@ test('dashboard preserves activities and navigates at the Pages subpath', async 
   await expect(page).toHaveURL(/\/running_page\/summary$/);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL(/\/running_page\/$/);
-  await page.getByRole('button', { name: 'Fit routes', exact: true }).scrollIntoViewIfNeeded();
-  await expect(page.getByText('Alternative basemap · CARTO', { exact: true })).toBeVisible({ timeout: 45000 });
+  await page
+    .getByRole('button', { name: 'Fit routes', exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(
+    page.getByText(/^(Basemap · CARTO|Alternative basemap · OpenFreeMap)$/)
+  ).toBeVisible({ timeout: 45000 });
   await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   expect(errors).toEqual([]);
 });

@@ -24,3 +24,21 @@ config.yaml
 # Local browser verification artifacts
 /test-results/
 /playwright-report/
+
+# Raw data and credentials belong in the private data repository
+GPX_OUT/
+TCX_OUT/
+FIT_OUT/
+Workouts/
+activities/
+run_page/
+*.db
+*.sqlite*
+*.gpx
+*.tcx
+*.fit
+.env*
+*deploy_key*
+garmin_tokens.json
+imported.json
+synced_activity.json

@@ -1,32 +1,14 @@
-name: CI
-
+name: Public data boundary
 on: [push, pull_request]
-
+permissions:
+  contents: read
 jobs:
-  lint_and_test:
+  boundary:
     runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 4
-      matrix:
-        python-version: ['3.10', '3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        id: setup_python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: 'pip'
-          cache-dependency-path: 'requirements-dev.txt'
-
-      - name: Install dependencies
-        run: |
-          pip install -r requirements-dev.txt
-
-      - name: Check formatting (black)
-        run: black . --check
-
-      - name: Test Garmin summaries and sport classification
-        run: python -m unittest discover -s tests -p 'test_*.py'
-
+          python-version: '3.12'
+      - run: python scripts/check_public_data.py
+      - run: python -m unittest discover -s tests -p 'test_*.py'

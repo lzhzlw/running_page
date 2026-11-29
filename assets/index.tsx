@@ -1,15 +1,8 @@
-export const yearStats = import.meta.glob('./year_*.svg', {
-  import: 'ReactComponent',
-});
-export const yearSummaryStats = import.meta.glob('./year_summary_*.svg', {
-  import: 'ReactComponent',
-});
-export const githubYearStats = import.meta.glob('./github_*.svg', {
-  import: 'ReactComponent',
-});
-export const totalStat = import.meta.glob(
-  ['./github.svg', './grid.svg', './mol*.svg'],
-  {
-    import: 'ReactComponent',
-  }
-);
+import type { ComponentType, SVGProps } from 'react';
+
+// Legacy themes have no generated activity SVGs in the public repository.
+type SvgModule = () => Promise<ComponentType<SVGProps<SVGSVGElement>>>;
+export const yearStats: Record<string, SvgModule> = {};
+export const yearSummaryStats: Record<string, SvgModule> = {};
+export const githubYearStats: Record<string, SvgModule> = {};
+export const totalStat: Record<string, SvgModule> = {};

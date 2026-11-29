@@ -87,7 +87,7 @@ class TrackLoader:
         # filter out tracks with length < min_length
         return [t for t in tracks if t.length >= self.min_length]
 
-    def load_tracks_from_db(self, sql_file, is_grid=False):
+    def load_tracks_from_db(self, sql_file, is_grid=False, activity_type=None):
         session = init_db(sql_file)
         if is_grid:
             activities = (
@@ -99,6 +99,8 @@ class TrackLoader:
             activities = session.query(Activity).order_by(Activity.start_date_local)
         tracks = []
         for activity in activities:
+            if activity_type and activity.type != activity_type:
+                continue
             t = Track()
             t.load_from_db(activity)
             tracks.append(t)

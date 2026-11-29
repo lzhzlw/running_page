@@ -183,6 +183,9 @@ def main():
     for _, drawer in drawers.items():
         drawer.create_args(args_parser)
 
+    args_parser.add_argument(
+        "--activity-type", default=None, help="Only include this normalized sport type"
+    )
     args = args_parser.parse_args()
 
     for _, drawer in drawers.items():
@@ -206,7 +209,9 @@ def main():
     if args.from_db:
         # for svg from db here if you want gpx please do not use --from-db
         # args.type == "grid" means have polyline data or not
-        tracks = loader.load_tracks_from_db(SQL_FILE, args.type == "grid")
+        tracks = loader.load_tracks_from_db(
+            SQL_FILE, args.type == "grid", args.activity_type
+        )
     else:
         tracks = loader.load_tracks(args.gpx_dir)
     if not tracks:

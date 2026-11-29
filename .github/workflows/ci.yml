@@ -26,3 +26,7 @@ jobs:
 
       - name: Check formatting (black)
         run: black . --check
+
+      - name: Test Garmin summaries and sport classification
+        run: python -m unittest discover -s tests -p 'test_*.py'
+

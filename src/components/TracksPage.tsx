@@ -10,8 +10,10 @@ import {
   formatPace,
 } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
+import { sportLabel, sportColor, speedLabel } from '../core/sports';
+import { hasRoute } from '../core/routeFallback';
 
-type SportType = 'Run';
+type SportType = string;
 const trackPlaceholders = Array.from({ length: 40 }, (_, id) => ({
   id,
   delay: id * 20,
@@ -105,7 +107,7 @@ function getColor(a: Activity): string {
     const km = a.distance / 1000;
     return km >= 20 ? '#ef4444' : '#f97316';
   }
-  return '#4dd2ff';
+  return sportColor(a.type);
 }
 
 export function TracksPage({
@@ -115,6 +117,10 @@ export function TracksPage({
   onSelectActivity,
 }: TracksPageProps) {
   const { locale } = useLocale();
+  useEffect(() => {
+    setSportFilter(null);
+    setSelectedActivity(null);
+  }, [activities]);
   const allYears = useMemo(() => getAvailableYears(activities), [activities]);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [sportFilter, setSportFilter] = useState<SportType | null>(null);
@@ -157,11 +163,7 @@ export function TracksPage({
     [activities, selectedYear, sportFilter]
   );
 
-  const withPolyline = useMemo(
-    () =>
-      base.filter((a) => a.summary_polyline && a.summary_polyline.length > 20),
-    [base]
-  );
+  const withPolyline = useMemo(() => base.filter(hasRoute), [base]);
 
   const { totalDist, totalTime, avgPace } = useMemo(() => {
     let totalDist = 0,
@@ -214,11 +216,14 @@ export function TracksPage({
       setClusteredInput(withPolyline);
     };
     worker.postMessage(
-      withPolyline.map(({ summary_polyline, start_date_local, distance }) => ({
-        summary_polyline,
-        start_date_local,
-        distance,
-      }))
+      withPolyline.map(
+        ({ summary_polyline, start_date_local, distance, type }) => ({
+          type,
+          summary_polyline,
+          start_date_local,
+          distance,
+        })
+      )
     );
     return () => worker.terminate();
   }, [withPolyline]);
@@ -259,9 +264,13 @@ export function TracksPage({
     : 0;
   const selectedDurationLabel = `${Math.floor(selectedSeconds / 3600) ? Math.floor(selectedSeconds / 3600) + 'h ' : ''}${Math.floor((selectedSeconds % 3600) / 60)}m`;
 
-  const allSportTabs: { label: string; value: SportType; color: string }[] = [
-    { label: locale === 'zh' ? '跑步' : 'Run', value: 'Run', color: '#f97316' },
-  ];
+  const allSportTabs = [...new Set(activities.map((a) => a.type))]
+    .sort()
+    .map((value) => ({
+      label: sportLabel(value, locale),
+      value,
+      color: sportColor(value),
+    }));
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
@@ -412,13 +421,13 @@ export function TracksPage({
                 {selectedActivity.average_speed > 0 && (
                   <div>
                     <p className="text-[9px] tracking-wider text-[var(--color-muted)] uppercase">
-                      {locale === 'zh' ? '配速' : 'Pace'}
+                      {locale === 'zh' ? '配速 / 速度' : 'Pace / speed'}
                     </p>
                     <p className="font-mono text-base leading-tight font-bold">
-                      {formatPace(selectedActivity.average_speed)}{' '}
-                      <span className="text-[10px] font-normal text-[var(--color-muted)]">
-                        /km
-                      </span>
+                      {speedLabel(
+                        selectedActivity.type,
+                        selectedActivity.average_speed
+                      )}
                     </p>
                   </div>
                 )}
@@ -681,20 +690,19 @@ export function TracksPage({
             {/* Legend + sort */}
             {!clustering && clusteredTracks.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-muted)]">
-                {sportFilter === null || sportFilter === 'Run' ? (
-                  <>
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-0.5 w-3 rounded bg-[#f97316]" />
-                      {locale === 'zh' ? '跑步' : 'Run'}
+                {allSportTabs
+                  .filter(
+                    ({ value }) => sportFilter === null || sportFilter === value
+                  )
+                  .map(({ value, label, color }) => (
+                    <span key={value} className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-0.5 w-3 rounded"
+                        style={{ backgroundColor: color }}
+                      />
+                      {label}
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-0.5 w-3 rounded bg-[#ef4444]" />
-                      {locale === 'zh' ? '跑步 ≥20km' : 'Run ≥20km'}
-                    </span>
-                  </>
-                ) : null}
-                {null}
-                {null}
+                  ))}
                 <div className="ml-auto flex items-center gap-1">
                   <span>
                     {clusteredTracks.length}{' '}

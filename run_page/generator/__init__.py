@@ -2,9 +2,6 @@ import datetime
 import os
 import sys
 
-import arrow
-import stravalib
-from gpxtrackposter import track_loader
 from sqlalchemy import func
 
 from polyline_processor import filter_out
@@ -18,6 +15,8 @@ IGNORE_BEFORE_SAVING = os.getenv("IGNORE_BEFORE_SAVING", False)
 
 class Generator:
     def __init__(self, db_path):
+        import stravalib
+
         self.client = stravalib.Client()
         self.session = init_db(db_path)
 
@@ -45,6 +44,8 @@ class Generator:
         print("Access ok")
 
     def sync(self, force):
+        import arrow
+
         self.check_access()
 
         print("Start syncing")
@@ -76,6 +77,8 @@ class Generator:
         self.session.commit()
 
     def sync_from_data_dir(self, data_dir, file_suffix="gpx"):
+        from gpxtrackposter import track_loader
+
         loader = track_loader.TrackLoader()
         tracks = loader.load_tracks(data_dir, file_suffix=file_suffix)
         print(f"load {len(tracks)} tracks")

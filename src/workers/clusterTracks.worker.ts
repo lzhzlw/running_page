@@ -4,6 +4,7 @@ interface Track {
   summary_polyline: string;
   start_date_local: string;
   distance: number;
+  type: string;
 }
 
 self.onmessage = ({ data }: MessageEvent<Track[]>) => {
@@ -39,7 +40,12 @@ self.onmessage = ({ data }: MessageEvent<Track[]>) => {
     for (let j = i + 1; j < tracks.length; j++) {
       if (used.has(j)) continue;
       const candidate = decoded[j];
-      if (!candidate || current.distBucket !== candidate.distBucket) continue;
+      if (
+        !candidate ||
+        tracks[i].type !== tracks[j].type ||
+        current.distBucket !== candidate.distBucket
+      )
+        continue;
       const startClose =
         Math.abs(current.start[0] - candidate.start[0]) < 0.005 &&
         Math.abs(current.start[1] - candidate.start[1]) < 0.005;

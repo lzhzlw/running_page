@@ -12,7 +12,6 @@ import type { Activity } from '@/types';
 import {
   useFilteredActivities,
   getAvailableYears,
-  extractProvince,
   getActivityData,
 } from '@/hooks/useActivities';
 import { useTheme } from '@/hooks/useTheme';
@@ -25,7 +24,7 @@ import { RouteMap } from '@/components/RouteMap';
 import { CalendarWidget } from '@/components/CalendarWidget';
 import { ProfileCard } from '@/components/ProfileCard';
 import { PersonalBest } from '@/components/PersonalBest';
-import { ChinaMap } from '@/components/ChinaMap';
+import { sportLabel } from '@/core/sports';
 
 const TracksPage = lazy(() =>
   import('@/components/TracksPage').then((module) => ({
@@ -54,13 +53,12 @@ function Dashboard() {
   const routeSectionRef = useRef<HTMLDivElement>(null);
   const activities = getActivityData() as Activity[];
   const { dark, toggle } = useTheme();
-  const { t } = useLocale();
-  const [filter] = useState('all' as const);
+  const { t, locale } = useLocale();
+  const [filter, setFilter] = useState('all');
   const [year, setYear] = useState<number | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(
     null
   );
-  const [selectedProvince, setSelectedProvince] = useState<string | null>(null);
   const [page, setPage] = useState<Page>(pageFromPath);
 
   useEffect(() => {
@@ -78,29 +76,16 @@ function Dashboard() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const selectProvince = useCallback((province: string | null) => {
-    setSelectedProvince(province);
-    setSelectedActivity(null);
-  }, []);
-
   const [currentYear] = useState(() => new Date().getFullYear());
   const years = useMemo(() => getAvailableYears(activities), [activities]);
   const filtered = useFilteredActivities(activities, filter, year);
+  const sportActivities = useFilteredActivities(activities, filter, null);
   const heatmapYear = year ?? years[0] ?? currentYear;
-
-  // Activities filtered to the selected province (for RouteMap)
-  const provinceFiltered = useMemo(() => {
-    if (!selectedProvince) return filtered;
-    return filtered.filter(
-      (a) => extractProvince(a.location_country) === selectedProvince
-    );
-  }, [filtered, selectedProvince]);
 
   const selectActivity = useCallback(
     (activity: Activity | null) => {
       setSelectedActivity(activity);
       if (activity) {
-        setSelectedProvince(null);
         if (window.matchMedia('(max-width: 1023px)').matches) {
           requestAnimationFrame(() =>
             routeSectionRef.current?.scrollIntoView({
@@ -136,6 +121,29 @@ function Dashboard() {
         onNavigate={navigate}
       />
 
+      <div className="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6">
+        <label className="flex flex-wrap items-center gap-3 text-sm">
+          {locale === 'zh' ? '运动类型' : 'Activity type'}
+          <select
+            aria-label="Activity type"
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setSelectedActivity(null);
+            }}
+            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2"
+          >
+            <option value="all">
+              {locale === 'zh' ? '全部运动' : 'All activities'}
+            </option>
+            {[...new Set(activities.map((a) => a.type))].sort().map((type) => (
+              <option key={type} value={type}>
+                {sportLabel(type, locale)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <Suspense
         fallback={
           <main
@@ -148,7 +156,7 @@ function Dashboard() {
       >
         {page === 'summary' ? (
           <SummaryPage
-            activities={activities}
+            activities={sportActivities}
             onSelectActivity={(activity) => {
               navigate('home');
               setYear(null);
@@ -157,7 +165,7 @@ function Dashboard() {
           />
         ) : page === 'tracks' ? (
           <TracksPage
-            activities={activities}
+            activities={sportActivities}
             dark={dark}
             filter={filter}
             onSelectActivity={selectActivity}
@@ -179,7 +187,7 @@ function Dashboard() {
                   onSelectActivity={selectActivity}
                 />
                 <ContributionHeatmap
-                  activities={activities}
+                  activities={sportActivities}
                   year={heatmapYear}
                   filter={filter}
                   onSelectActivity={selectActivity}
@@ -191,7 +199,6 @@ function Dashboard() {
                   setYear={(value) => {
                     setYear(value);
                     setSelectedActivity(null);
-                    setSelectedProvince(null);
                   }}
                   selectedActivity={selectedActivity}
                   onSelectActivity={selectActivity}
@@ -201,16 +208,10 @@ function Dashboard() {
 
               {/* Right column */}
               <div className="flex min-w-0 flex-col gap-6 overflow-hidden">
-                <ProfileCard activities={activities} filter={filter} />
-                <ChinaMap
-                  activities={filtered}
-                  filter={filter}
-                  selectedProvince={selectedProvince}
-                  onSelectProvince={selectProvince}
-                />
+                <ProfileCard activities={filtered} filter={filter} />
                 <div ref={routeSectionRef} className="scroll-mt-28">
                   <RouteMap
-                    activities={provinceFiltered}
+                    activities={filtered}
                     allActivities={activities}
                     selectedActivity={selectedActivity}
                     dark={dark}

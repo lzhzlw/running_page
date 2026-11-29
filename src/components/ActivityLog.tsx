@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import type { Activity, SportFilter } from '../types';
 import { formatDuration, formatPace } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
+import { sportLabel, speedLabel, gpsLabel } from '../core/sports';
 
 interface ActivityLogProps {
   activities: Activity[];
@@ -20,6 +21,12 @@ type DistanceFilter = 'all' | '10' | '20' | '40';
 function typeIcon(type: string): string {
   const icons: Record<string, string> = {
     Run: '🏃',
+    Ride: '🚴',
+    Hike: '🥾',
+    Walk: '🚶',
+    Swim: '🏊',
+    Strength: '🏋️',
+    Yoga: '🧘',
   };
   return icons[type] ?? '📌';
 }
@@ -170,7 +177,9 @@ export function ActivityLog({
               <th className="pb-3 font-medium">{t('name')}</th>
               <th className="pb-3 font-medium">{t('distance')}</th>
               <th className="pb-3 font-medium">{t('duration')}</th>
-              <th className="pb-3 font-medium">{t('pace')}</th>
+              <th className="pb-3 font-medium">
+                {locale === 'zh' ? '配速 / 速度' : 'Pace / speed'}
+              </th>
               <th className="pb-3 font-medium">{t('hr')}</th>
             </tr>
           </thead>
@@ -216,10 +225,17 @@ export function ActivityLog({
                 </td>
                 <td className="py-3">
                   <span className="text-[var(--color-muted)]">
-                    {typeIcon(a.type)} {a.type}
+                    {typeIcon(a.type)} {sportLabel(a.type, locale)}
                   </span>
                 </td>
-                <td className="py-3">{a.name || t('run')}</td>
+                <td className="py-3">
+                  {a.name || sportLabel(a.type, locale)}
+                  {!a.summary_polyline && (
+                    <span className="block text-xs text-[var(--color-muted)]">
+                      {gpsLabel(a, locale)}
+                    </span>
+                  )}
+                </td>
                 <td className="py-3 font-mono font-medium">
                   {(a.distance / 1000).toFixed(1)}
                   <span className="ml-1 text-xs font-normal text-[var(--color-muted)]">
@@ -230,7 +246,7 @@ export function ActivityLog({
                   {formatDuration(a.moving_time)}
                 </td>
                 <td className="py-3 text-[var(--color-muted)]">
-                  {formatPace(a.average_speed)}
+                  {speedLabel(a.type, a.average_speed)}
                 </td>
                 <td className="py-3 text-[var(--color-muted)]">
                   {a.average_heartrate ? Math.round(a.average_heartrate) : '--'}

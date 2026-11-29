@@ -7,6 +7,7 @@ mapboxgl.setWorkerUrl(mapWorkerUrl);
 import * as polyline from '@mapbox/polyline';
 import type { Activity } from '../types';
 import { hasRoute, routeForActivity } from '../core/routeFallback';
+import { gpsLabel } from '../core/sports';
 import { useLocale } from '../hooks/useLocale';
 import './RouteMap.css';
 
@@ -142,6 +143,12 @@ export function RouteMapCanvas({
             '#f97316',
             'Ride',
             '#3b82f6',
+            'Hike',
+            '#22c55e',
+            'Walk',
+            '#a78bfa',
+            'Kayak',
+            '#06b6d4',
             '#4dd2ff',
           ],
         },
@@ -323,9 +330,11 @@ export function RouteMapCanvas({
           <div className="route-map-empty" role="status">
             {zh
               ? selectedActivity
-                ? '这次活动没有 GPS 轨迹'
+                ? gpsLabel(selectedActivity, locale)
                 : '当前筛选没有 GPS 轨迹'
-              : 'No GPS route available'}
+              : selectedActivity
+                ? gpsLabel(selectedActivity, locale)
+                : 'No GPS route available'}
           </div>
         )}
       </div>
@@ -362,4 +371,3 @@ export function RouteMapCanvas({
     </section>
   );
 }
-

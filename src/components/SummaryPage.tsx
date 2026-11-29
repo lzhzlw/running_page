@@ -11,6 +11,7 @@ import {
 import type { Activity } from '../types';
 import { useLocale } from '../hooks/useLocale';
 import { formatPace } from '../hooks/useActivities';
+import { sportLabel, usesPace } from '../core/sports';
 import {
   groupSummary,
   summaryKey,
@@ -39,6 +40,14 @@ function SummaryCard({
   zh: boolean;
   onSelectActivity: (a: Activity) => void;
 }) {
+  const pace =
+    activities.length > 0 && activities.every((a) => usesPace(a.type));
+  const speed = (value: number) =>
+    value > 0
+      ? pace
+        ? `${formatPace(value)} /km`
+        : `${(value * 3.6).toFixed(1)} km/h`
+      : '—';
   const stats = summarize(activities);
   const chart = summaryChart(activities, period, label);
   const metrics = [
@@ -48,8 +57,14 @@ function SummaryCard({
       `${Math.floor(stats.seconds / 3600)}h ${Math.floor((stats.seconds % 3600) / 60)}m`,
     ],
     [
-      zh ? '平均配速' : 'Average pace',
-      stats.speed > 0 ? `${formatPace(stats.speed)} /km` : '—',
+      pace
+        ? zh
+          ? '平均配速'
+          : 'Average pace'
+        : zh
+          ? '平均速度'
+          : 'Average speed',
+      speed(stats.speed),
     ],
     [
       zh ? '平均心率' : 'Average heart rate',
@@ -60,8 +75,14 @@ function SummaryCard({
       `${number(stats.maxDistance / 1000)} km`,
     ],
     [
-      zh ? '最快配速' : 'Fastest pace',
-      stats.maxSpeed > 0 ? `${formatPace(stats.maxSpeed)} /km` : '—',
+      pace
+        ? zh
+          ? '最快配速'
+          : 'Fastest pace'
+        : zh
+          ? '最高速度'
+          : 'Fastest speed',
+      speed(stats.maxSpeed),
     ],
     [
       zh ? '平均距离' : 'Average distance',

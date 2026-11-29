@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { sportColor } from '../core/sports';
 import type { Activity, SportFilter } from '../types';
 import { formatDistance, parseMovingTime } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
@@ -303,8 +304,7 @@ export const StatsCards = memo(function StatsCards({
     if (acts.length === 0) return '';
     const sorted = [...acts].sort((a, b) => b.distance - a.distance);
     const type = sorted[0].type;
-    if (type === 'Run') return '#f97316';
-    return 'var(--color-text)';
+    return sportColor(type);
   }
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {
